@@ -10,7 +10,7 @@ en otra con AMD/Intel o en un portátil con una sola pantalla.
 Con la sesión gráfica abierta (necesita Hyprland activo para la fase de monitores):
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/USUARIO/configure-omarchy-pc/main/setup.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/ChaminnPM/omarchy-setup/main/setup.sh)
 ```
 
 `bash <(curl ...)` en vez de `curl | bash` para que stdin quede libre y el
@@ -19,7 +19,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/USUARIO/configure-omarchy-pc
 Verificación sin tocar nada:
 
 ```bash
-bash <(curl -fsSL .../setup.sh) --check
+bash <(curl -fsSL https://raw.githubusercontent.com/ChaminnPM/omarchy-setup/main/setup.sh) --check
 ```
 
 ## Qué hace
@@ -55,8 +55,8 @@ anterior. Para volver: `cp ~/.config/hypr/monitors.lua.bak ~/.config/hypr/monito
 
 ## Publicar
 
-```bash
-gh repo create configure-omarchy-pc --public --source . --push
-```
+Repo: `github.com/ChaminnPM/omarchy-setup` (remoto SSH ya configurado).
 
-y sustituye `USUARIO` en la URL de arriba.
+```bash
+git add -A && git commit -m "cambio" && git push
+```

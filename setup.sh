@@ -28,7 +28,7 @@ Flags:
   --gdk-scale N        Valor de GDK_SCALE (default: 1)
 
 Invocacion tipica (con sesion grafica abierta, desde terminal):
-  bash <(curl -fsSL https://raw.githubusercontent.com/USUARIO/configure-omarchy-pc/main/setup.sh)
+  bash <(curl -fsSL https://raw.githubusercontent.com/ChaminnPM/omarchy-setup/main/setup.sh)
 EOF
   exit "${1:-0}"
 }
