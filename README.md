@@ -68,11 +68,16 @@ gamemoderun mangohud gamescope -f -W 2560 -H 1440 -r 165 -- %command%
 
 Si juegas en el monitor vertical: `-W 1080 -H 1920 -r 75`.
 
-En un equipo nuevo, añade además la regla float a `~/.config/hypr/hyprland.lua`:
+En un equipo nuevo, añade además la regla float a `~/.config/hypr/hyprland.lua`
+(el bootstrap la escribe solo con marcadores `game-rules`):
 
 ```lua
-o.window({ class = "^steam_app_" }, { float = true })
+o.window({ class = "steam_app_.*" }, { float = true, monitor = "DP-1", fullscreen = true, idle_inhibit = "fullscreen" })
 ```
+
+> Nota: los matchers de Hyprland son *full-match* (RE2 `FullMatch`): sin `.*`
+> al final, `^steam_app_` no casa con `steam_app_123` ni `Steam` con
+> `Steam Big Picture Mode`.
 
 ## Restaurar
 

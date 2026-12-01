@@ -320,33 +320,55 @@ phase_gpu_and_gaming() {
   fi
 }
 
+# Escribe/bloquea entre marcadores un fragmento de config en un lua del usuario.
+# $1 archivo, $2 tag, $3 contenido (puede ser multilinea)
+ensure_block() {
+  local file="$1" tag="$2" content="$3"
+  local begin="-- >>> configure-omarchy-pc: $tag"
+  local end="-- <<< configure-omarchy-pc"
+  local tmp
+  tmp="$(mktemp)"
+  if [[ -f "$file" ]]; then
+    awk -v b="$begin" -v e="$end" '$0==b{s=1;next} $0==e{s=0;next} !s' "$file" >"$tmp"
+  fi
+  printf '%s\n%s\n%s\n' "$begin" "$content" "$end" >>"$tmp"
+  if ! cmp -s "$tmp" "$file" 2>/dev/null; then
+    mkdir -p "$(dirname "$file")"
+    cat "$tmp" >"$file"
+    ok "config $tag" "bloque escrito en ${file/#$HOME/\~}"
+  fi
+  rm -f "$tmp"
+}
+
 # Marca la salida principal como "primary" en XWayland: los juegos X11/Proton
 # eligen la salida primaria (o la del origen 0,0) para sus resoluciones, y sin
 # esto pueden tomar los datos del monitor vertical.
 ensure_primary_x11() {
   local out="$1"
-  local auto="$HOME/.config/hypr/autostart.lua"
-  local begin="-- >>> configure-omarchy-pc: primary-x11"
-  local end="-- <<< configure-omarchy-pc"
-  local line="o.launch_on_start(\"xrandr --output $out --primary\")"
   if ! command -v xrandr >/dev/null 2>&1; then
     note "x11 primary: xrandr ausente (xorg-xrandr) — se omite"
     return
   fi
-  local tmp
-  tmp="$(mktemp)"
-  if [[ -f "$auto" ]]; then
-    awk -v b="$begin" -v e="$end" '$0==b{s=1;next} $0==e{s=0;next} !s' "$auto" >"$tmp"
-  fi
-  printf '%s\n%s\n%s\n' "$begin" "$line" "$end" >>"$tmp"
-  if ! cmp -s "$tmp" "$auto" 2>/dev/null; then
-    mkdir -p "$(dirname "$auto")"
-    cat "$tmp" >"$auto"
-    ok "x11 primary" "autostart actualizado para $out"
-  fi
-  rm -f "$tmp"
+  ensure_block "$HOME/.config/hypr/autostart.lua" "primary-x11" \
+    "o.launch_on_start(\"xrandr --output $out --primary\")"
   xrandr --display :0 --output "$out" --primary 2>/dev/null ||
     note "x11 primary: xrandr no pudo marcar $out ahora (se aplicara en el proximo inicio)"
+}
+
+# Steam abre fullscreen en la principal y los juegos siempre ahi: fullscreen =
+# resolucion maxima del monitor principal. OJO: los matchers de Hyprland son
+# RE2 FullMatch — sin .* no casan "Steam Big Picture Mode" ni "steam_app_123".
+ensure_game_rules() {
+  local primary="$1"
+  local content
+  content="$(cat <<EOF
+-- Juegos/Steam en la pantalla principal, fullscreen (resolucion maxima).
+o.window({ class = "steam", title = "(Steam|Steam Big Picture Mode)" }, { fullscreen = true, monitor = "$primary", idle_inhibit = "fullscreen" })
+o.window({ class = "steam_app_.*" }, { float = true, monitor = "$primary", fullscreen = true, idle_inhibit = "fullscreen" })
+o.window({ content = "game" }, { float = true, monitor = "$primary", fullscreen = true, idle_inhibit = "fullscreen" })
+EOF
+)"
+  ensure_block "$HOME/.config/hypr/hyprland.lua" "game-rules" "$content"
 }
 
 phase_monitors() {
@@ -387,6 +409,11 @@ phase_monitors() {
     else
       bad "x11 primary" "la salida principal no esta marcada con xrandr --primary (ejecuta sin --check)"
     fi
+    if [[ -n "$primary" ]] && grep -qF "monitor = \"$primary\"" "$HOME/.config/hypr/hyprland.lua" 2>/dev/null; then
+      ok "reglas juegos" "bloque game-rules presente con $primary"
+    else
+      bad "reglas juegos" "bloque game-rules ausente o desactualizado (ejecuta sin --check)"
+    fi
     rm -rf "$tmp"
     return
   fi
@@ -394,6 +421,10 @@ phase_monitors() {
   mkdir -p "$(dirname "$cfg")"
   [[ -f "$cfg" && ! -f "$cfg.bak" ]] && cp -p "$cfg" "$cfg.bak"
   cp "$tmp/monitors.lua" "$cfg"
+  if [[ -n "$primary" ]]; then
+    ensure_primary_x11 "$primary"
+    ensure_game_rules "$primary"
+  fi
   hyprctl reload >/dev/null
   local err
   err="$(hyprctl configerrors 2>/dev/null || true)"
@@ -408,7 +439,6 @@ phase_monitors() {
   fi
   if (( ok_live )); then
     ok monitores "aplicado y verificado en vivo"
-    if [[ -n "$primary" ]]; then ensure_primary_x11 "$primary"; fi
   else
     bad monitores "validacion en vivo fallo — se restaura el respaldo"
     if [[ -f "$cfg.bak" ]]; then cp "$cfg.bak" "$cfg"; else rm -f "$cfg"; fi
