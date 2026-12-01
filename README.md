@@ -48,6 +48,32 @@ bash <(curl -fsSL https://raw.githubusercontent.com/ChaminnPM/omarchy-setup/main
 Sin terminal y con 2 monitores, el secundario se pone vertical automáticamente;
 con terminal pregunta primero.
 
+## Juegos (Steam/Proton)
+
+El bootstrap deja preparado:
+
+- `gamemode`, `mangohud`, `gamescope`, `xorg-xrandr` instalados
+- la salida principal marcada como `primary` en XWayland (`xrandr --output <principal> --primary`, con autostart) — sin esto los juegos X11 eligen la salida del origen (0,0) o la combinada de 3640x1920 y dimensionan mal
+- las ventanas `steam_app_*` en `float` — en ventana no se tilean ni pierden su tamaño
+
+Opción de lanzamiento recomendada por juego (Steam → juego → Propiedades → Opciones de lanzamiento):
+
+```
+gamemoderun mangohud gamescope -f -W 2560 -H 1440 -r 165 -- %command%
+```
+
+- `gamescope -f -W 2560 -H 1440 -r 165`: superficie fija 1440p@165 → el juego dimensiona igual con uno, dos o cero monitores configurados
+- `gamemoderun`: prioridades de CPU para el juego
+- `mangohud`: HUD de FPS
+
+Si juegas en el monitor vertical: `-W 1080 -H 1920 -r 75`.
+
+En un equipo nuevo, añade además la regla float a `~/.config/hypr/hyprland.lua`:
+
+```lua
+o.window({ class = "^steam_app_" }, { float = true })
+```
+
 ## Restaurar
 
 La primera ejecución deja `~/.config/hypr/monitors.lua.bak` con tu configuración

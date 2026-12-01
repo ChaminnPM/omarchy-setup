@@ -150,6 +150,8 @@ def cmd_plan(a):
     with open(a.expect, "w") as f:
         for n, (x, y, t) in pos.items():
             f.write(f"{n}|{info[n]['w']}|{info[n]['h']}|{info[n]['r']}|{t}\n")
+    with open(a.primary, "w") as f:
+        f.write(primary)
     print(f"  principal: {primary} {pw}x{ph}")
     for n in verticals:
         print(f"  vertical:  {n} -> {info[n]['h']}x{info[n]['w']} en {pos[n][0]}x{pos[n][1]}")
@@ -191,6 +193,7 @@ pl.add_argument("--scale", type=float, default=1)
 pl.add_argument("--gdk", default="1")
 pl.add_argument("--lua", required=True)
 pl.add_argument("--expect", required=True)
+pl.add_argument("--primary", required=True)
 pl.set_defaults(func=cmd_plan)
 ck = sub.add_parser("check")
 ck.add_argument("expect")
@@ -291,7 +294,7 @@ phase_gpu_and_gaming() {
     skip gaming "--no-gaming"
     return
   fi
-  local pkgs=(steam gamemode mangohud gamescope lib32-gamemode lib32-mangohud)
+  local pkgs=(steam gamemode mangohud gamescope lib32-gamemode lib32-mangohud xorg-xrandr)
   grep -qx nvidia <<<"$gpus" && pkgs+=(lib32-nvidia-utils)
   grep -qx amd     <<<"$gpus" && pkgs+=(vulkan-radeon lib32-vulkan-radeon)
   grep -qx intel   <<<"$gpus" && pkgs+=(vulkan-intel lib32-vulkan-intel)
@@ -317,6 +320,35 @@ phase_gpu_and_gaming() {
   fi
 }
 
+# Marca la salida principal como "primary" en XWayland: los juegos X11/Proton
+# eligen la salida primaria (o la del origen 0,0) para sus resoluciones, y sin
+# esto pueden tomar los datos del monitor vertical.
+ensure_primary_x11() {
+  local out="$1"
+  local auto="$HOME/.config/hypr/autostart.lua"
+  local begin="-- >>> configure-omarchy-pc: primary-x11"
+  local end="-- <<< configure-omarchy-pc"
+  local line="o.launch_on_start(\"xrandr --output $out --primary\")"
+  if ! command -v xrandr >/dev/null 2>&1; then
+    note "x11 primary: xrandr ausente (xorg-xrandr) — se omite"
+    return
+  fi
+  local tmp
+  tmp="$(mktemp)"
+  if [[ -f "$auto" ]]; then
+    awk -v b="$begin" -v e="$end" '$0==b{s=1;next} $0==e{s=0;next} !s' "$auto" >"$tmp"
+  fi
+  printf '%s\n%s\n%s\n' "$begin" "$line" "$end" >>"$tmp"
+  if ! cmp -s "$tmp" "$auto" 2>/dev/null; then
+    mkdir -p "$(dirname "$auto")"
+    cat "$tmp" >"$auto"
+    ok "x11 primary" "autostart actualizado para $out"
+  fi
+  rm -f "$tmp"
+  xrandr --display :0 --output "$out" --primary 2>/dev/null ||
+    note "x11 primary: xrandr no pudo marcar $out ahora (se aplicara en el proximo inicio)"
+}
+
 phase_monitors() {
   if ! hyprctl monitors all -j >/dev/null 2>&1; then
     skip monitores "sin sesion Hyprland activa"
@@ -329,11 +361,14 @@ phase_monitors() {
   echo "monitores: vertical=${vert} lado=${SIDE} alineacion=${ALIGN}"
 
   if ! python3 -c "$PY" plan --vertical "$vert" --side "$SIDE" --align "$ALIGN" \
-      --scale "$SCALE" --gdk "$GDK" --lua "$tmp/monitors.lua" --expect "$tmp/expect"; then
+      --scale "$SCALE" --gdk "$GDK" --lua "$tmp/monitors.lua" --expect "$tmp/expect" \
+      --primary "$tmp/primary"; then
     bad monitores "no se pudo generar la configuracion"
     rm -rf "$tmp"
     return
   fi
+  local primary
+  primary="$(cat "$tmp/primary" 2>/dev/null || true)"
 
   cfg="$HOME/.config/hypr/monitors.lua"
   if (( CHECK )); then
@@ -346,6 +381,11 @@ phase_monitors() {
       ok "monitores vivo" "resoluciones/refresh/transform correctos"
     else
       bad "monitores vivo" "el estado en vivo no coincide"
+    fi
+    if [[ -n "$primary" ]] && xrandr --display :0 2>/dev/null | grep -q "^$primary connected primary"; then
+      ok "x11 primary" "$primary marcada como primaria en XWayland"
+    else
+      bad "x11 primary" "la salida principal no esta marcada con xrandr --primary (ejecuta sin --check)"
     fi
     rm -rf "$tmp"
     return
@@ -368,6 +408,7 @@ phase_monitors() {
   fi
   if (( ok_live )); then
     ok monitores "aplicado y verificado en vivo"
+    if [[ -n "$primary" ]]; then ensure_primary_x11 "$primary"; fi
   else
     bad monitores "validacion en vivo fallo — se restaura el respaldo"
     if [[ -f "$cfg.bak" ]]; then cp "$cfg.bak" "$cfg"; else rm -f "$cfg"; fi
